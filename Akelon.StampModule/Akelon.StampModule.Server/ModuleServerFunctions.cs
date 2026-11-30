@@ -33,18 +33,27 @@ namespace Akelon.StampModule.Server
         settings.SizeWidth = stampSetting.SizeWidth;
         settings.SizeHeight = stampSetting.SizeHeight;
         settings.StampImage = stampSetting.StampImage;
+        settings.StampFont = stampSetting.StampFont.Value.Value;
+        settings.FontSize = stampSetting.FontSize;
+        /* Настройка цвета передаётся в формате <Name>\<Hex>, для упрощения обработки.
+           iTextSharp - без усложеняни может определить цвет по имени.
+           SkiaSharp - валидно рабоет с переданным цветом в Hex.
+           При этом само значение, в рамках демонстрационного решения, понятно пользователю.*/
+        settings.FontColor = stampSetting.FontColor;
         
         // Запустить создание штампа по его виду.
         using (var versionStream = new System.IO.MemoryStream())
         {
+          // Преобразовать последнюю версию документа в .PDF.
           if (document.LastVersion.AssociatedApplication.Extension.ToLower() != Sungero.Docflow.PublicConstants.OfficialDocument.Extensions.Pdf)
             document = ConvertToPDF(document);
           
           document.LastVersion.Body.Read().CopyTo(versionStream);
 
-          if (stampSetting.StampKind == Akelon.StampModule.StampSetting.StampKind.DrawingStamp)
+          // Сгенировать штамп для PDF версии документа с учётом настроек штампа.
+          if (stampSetting.StampKind == Akelon.StampModule.StampSetting.StampKind.TextStamp)
           {
-            var newVersion = IsolatedFunctions.GenerateStampArea.GenerateStamp(versionStream, settings);
+            var newVersion = IsolatedFunctions.GenerateStampArea.GenerateTextStamp(versionStream, settings);
             document.LastVersion.Body.Write(newVersion);
           }
           else if (stampSetting.StampKind == Akelon.StampModule.StampSetting.StampKind.LoadStamp)
@@ -62,11 +71,17 @@ namespace Akelon.StampModule.Server
             var newVersion = IsolatedFunctions.GenerateStampArea.GenerateQRCode(versionStream, settings);
             document.LastVersion.Body.Write(newVersion);
           }
+          else if (stampSetting.StampKind == Akelon.StampModule.StampSetting.StampKind.DrawingStamp)
+          {
+            var newVersion = IsolatedFunctions.GenerateStampArea.GenerateDrawingStamp(versionStream, settings);
+            document.LastVersion.Body.Write(newVersion);
+          }
           else
           {
             return Akelon.StampModule.Resources.MsgNotSettingByStampKind;
           }
           
+          // Занести версию со штампом в последнюю версию документа.
           document.LastVersion.AssociatedApplication = Sungero.Content.AssociatedApplications.GetByExtension(Sungero.Docflow.PublicConstants.OfficialDocument.Extensions.Pdf);
           document.Save();
           return Akelon.StampModule.Resources.MsgStampInstalled;
